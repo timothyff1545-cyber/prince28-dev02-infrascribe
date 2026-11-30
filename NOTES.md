@@ -387,3 +387,106 @@ I also tested Groq independently. It responded successfully, proving that the Gr
 ### One thing that went wrong today, and how I fixed it
 
 The ARQ worker could not connect to Render Key Value, resulting in a Redis connection timeout. The ingestion endpoint consequently returned HTTP 503 because it could not enqueue jobs. I identified that Render was blocking external traffic and that my laptop needed an allowed IP address and the external Redis connection URL. The local ingestion run subsequently returned HTTP 202 and completed all 10 queued documents successfully.
+
+## D11 · Chunking: two strategies
+
+<!-- chunks:start -->
+| | fixed | structure |
+|---|---|---|
+| Documents | 679 | 679 |
+| Chunks | 1,618 | 4,687 |
+| Parents (bigger context) | 0 | 161 |
+| Tokens in all chunks | 536,068 | 477,694 |
+| Smallest | 61 | 12 |
+| 10% are below | 144 | 27 |
+| Median | 396 | 57 |
+| 90% are below | 399 | 250 |
+| Largest | 400 | 619 |
+| Tiny (under 20 tokens) | 0 | 81 |
+| Over the limit | 0 | 97 |
+| Exact duplicates | 1 | 179 |
+| Document with most chunks | terraform-provider-aws/website/docs/r/db (1%) | Data Source: aws_appmesh_virtual_node (1%) |
+| of kind `code` | 0 | 721 |
+| of kind `list` | 0 | 732 |
+| of kind `text` | 1,618 | 3,234 |
+
+Chunk limit: 400 tokens. Histogram (tokens: chunks):
+
+```
+fixed
+       0-49                                0
+      50-99 ##                             80
+    100-199 ####                           165
+    200-299 #####                          207
+    300-399 ############################## 1165
+    400-599                                1
+    600-999                                0
+      1000+                                0
+structure
+       0-49 ############################## 2063
+      50-99 ###############                1001
+    100-199 ##############                 994
+    200-299 ####                           266
+    300-399 ####                           261
+    400-599 #                              100
+    600-999                                2
+      1000+                                0
+```
+<!-- chunks:end -->
+
+
+### D11 · My decision
+
+Spot checks (5 per strategy, seed 11). For each: could it answer a question on its own?
+
+| # | Strategy | Document, page | Tokens | Makes sense alone? | Problem (cut table, mid-sentence, no section…) |
+|---|---|---|---:|---|---|
+| 1 | structure | Data Source: `aws_resourcegroupstaggingapi_resources`, page 1 (chunk 3845) | 44 | Yes | Complete Terraform code example. Clearly identified by its section heading. |
+| 2 | structure | Data Source: `aws_resourcegroupstaggingapi_resources`, page 1 (chunk 3849) | 164 | Yes | Complete Attribute Reference section. Contains useful information about exported attributes. |
+| 3 | structure | Data Source: `aws_route_table`, page 1 (chunk 3960) | 94 | Yes | Complete Attribute Reference section listing route table attributes. |
+| 4 | structure | Data Source: `aws_servicequotas_service`, page 1 (chunk 4310) | 45 | Mostly | Contains two useful attributes, but the chunk is short and has limited context. |
+| 5 | structure | Resource: `aws_account_alternate_contact`, page 1 (chunk 4742) | 27 | Partly | Contains the resource heading and introductory description, but no argument details. |
+| 6 | fixed | Data Source: `aws_kms_key`, page 2 (chunk 5774) | 250 | Partly | Starts mid-sentence with "primary key". Contains useful nested block information, but loses some preceding context. |
+| 7 | fixed | Data Source: `aws_kms_public_key`, page 1 (chunk 5775) | 399 | Partly | Includes front matter, example usage and argument reference, but the `key_id` description is cut off at the end. |
+| 8 | fixed | Data Source: `aws_lambda_function`, page 2 (chunk 5802) | 399 | No / partly | Starts in the middle of an explanation and ends during the attribute list. Context is incomplete. |
+| 9 | fixed | Data Source: `aws_odb_db_node`, page 2 (chunk 5995) | 107 | Partly | Contains useful attributes, but starts in the middle of an attribute list without its introductory context. |
+| 10 | fixed | Resource: `aws_acm_certificate_validation`, page 2 (chunk 6448) | 396 | Mostly | Contains useful Terraform examples and argument details, but combines multiple sections and cuts off the final argument description. |
+
+- The chunk that holds the answer to my question 1 ("What arguments does aws_s3_bucket_versioning need?"): structure chunk **not identified in the 5 sampled chunks** (page **not identified**), fixed chunk **not identified**. Which one would I rather show the model? **I would prefer structure**, because its sampled chunks generally preserve section boundaries and meaningful context. I still need to locate and compare the actual `aws_s3_bucket_versioning` chunks before making a question-specific decision.
+
+- I chose the **structure** strategy because its median chunk size is **57 tokens**, and the spot checks showed that it generally preserves complete sections and code examples. Fixed chunks had a median of 396 tokens, but several sampled chunks started or ended in the middle of explanations or lists.
+
+- Chunk size: **400 tokens**, because it provides a reasonable maximum target for fixed-size chunking while keeping the configuration consistent. Structure-based chunking can produce smaller chunks when document boundaries require it.
+
+### One thing that went wrong today, and how I fixed it
+
+The command searching for `page 12` returned no matching output:
+
+```powershell
+uv run python scripts/chunk_stats.py --spot 40 | findstr /C:"page 12"
+```
+
+The sampled chunks did not contain a page 12 reference. I broadened the search:
+
+```powershell
+uv run python scripts/chunk_stats.py --spot 40 | findstr /I "page"
+```
+
+This displayed page references, including page 5 and page 9. This was a filtering/sample-selection issue, not a chunking failure.
+
+The commands also displayed a `PySocks` dependency warning from `urllib3`. It did not prevent the tests, migration or chunking operations from completing successfully.
+
+**Additional measured results:**
+
+| Metric | Fixed | Structure |
+|---|---:|---:|
+| Documents | 679 | 679 |
+| Chunks | 1,618 | 4,687 |
+| Parent chunks | 0 | 161 |
+| Total tokens | 536,068 | 477,694 |
+| Median tokens | 396 | 57 |
+| Tiny chunks (under 20 tokens) | 0 | 81 |
+| Chunks over 400 tokens | 0 | 97 |
+| Exact duplicates | 1 | 179 |
+
+**Conclusion:** Structure-based chunking preserves document organization and produces useful section-aware chunks, but it also creates more small chunks and some chunks above the configured limit. These trade-offs should be considered when selecting the final strategy.
