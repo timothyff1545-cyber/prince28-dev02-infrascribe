@@ -490,3 +490,36 @@ The commands also displayed a `PySocks` dependency warning from `urllib3`. It di
 | Exact duplicates | 1 | 179 |
 
 **Conclusion:** Structure-based chunking preserves document organization and produces useful section-aware chunks, but it also creates more small chunks and some chunks above the configured limit. These trade-offs should be considered when selecting the final strategy.
+
+
+### D12 · Embeddings
+
+First full run: 4,687 chunk texts, 294 (estimated) requests, not recorded min. Second run: embedded=0 requests=0 (the cache hit)
+I chose gemini-embedding-001 at 768 numbers because it performed better (hit@5 78% against 67%).
+A question both models got wrong: "What arguments does aws_s3_bucket_versioning need?". Why (the chunk, the question, or the model?): the chunk.
+Best score of my unanswerable question 6: 0.642. Lowest best score of an answerable one: 0.642.
+### One thing that went wrong today, and how I fixed it
+Honestly, the embedding part was a headache. First, the test failed because the retrieval module and evaluation files weren't ready. Then I had to deal with missing files, JSONL errors and expect fields. When I finally started embedding, Gemini kept throwing 429 quota errors. Even after reducing the token-per-minute limit, it kept failing. I had to rerun the script multiple times and wait for the quota to recover. After that, comparing the two models was another struggle because the question embeddings had to be generated again, and I had to figure out which scores belonged to answerable and unanswerable questions.
+
+## D12 · Embedding models compared
+
+<!-- embeddings:start -->
+| Model @ size | Hit@5 | MRR | Vectors | MB | ms per question | Best score: answerable (median) | unanswerable (max) |
+|---|---|---|---|---|---|---|---|
+| gemini-embedding-001 @ 768 | 78% | 0.78 | 4,687 | 14.4 | 179 | 0.75 | 0.64 |
+| gemini-embedding-2 @ 768 | 67% | 0.68 | 4,687 | 14.4 | 199 | 0.75 | 0.67 |
+
+Rank of the first right chunk for every question (- = not in the top 20):
+
+| # | Question | gemini-embedding-001 @ 768 | gemini-embedding-2 @ 768 |
+|---|---|---|---|
+| 1 | What arguments does aws_s3_bucket_versioning need? | - | - |
+| 2 | How do I attach an IAM policy to a role in Terraform? | 1 | 7 |
+| 3 | What changed for S3 bucket arguments in the AWS provider v4 upgrade gu | - | - |
+| 4 | Write Terraform for a private S3 bucket with versioning, KMS encryptio | 1 | 1 |
+| 5 | Compare aws_security_group inline rules and aws_vpc_security_group_ing | 1 | 1 |
+| 6 | What arguments are required to create an EC2 instance using aws_instan | 1 | 1 |
+| 7 | How do I configure environment variables for an AWS Lambda function in | 1 | 1 |
+| 8 | How can I create an RDS database instance with storage encryption and  | 1 | 1 |
+| 9 | How do I create a subnet inside a VPC and configure its route table as | 1 | 1 |
+<!-- embeddings:end -->

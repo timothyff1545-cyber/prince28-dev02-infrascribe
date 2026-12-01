@@ -13,6 +13,7 @@ from infrascribe.config import Settings, get_settings
 from infrascribe.db.ingest_jobs import IngestRepository
 from infrascribe.db.llm_calls import make_recorder
 from infrascribe.db.session import make_engine, make_sessionmaker
+from infrascribe.ingest.embed import TokenPace, build_embedder
 from infrascribe.ingest.fetch import make_client
 from infrascribe.llm.doc_meta import DocMeta
 from infrascribe.llm.gateway import build_gateway
@@ -35,6 +36,10 @@ async def startup(ctx: dict) -> None:
     ctx["gateway"] = build_gateway(settings, make_recorder(ctx["sessionmaker"]))
     ctx["http"] = make_client(2)
     ctx["pace"] = Pace(settings.ingest_rpm)
+    ctx["embedder"] = build_embedder(settings)  # None without a key
+    ctx["embed_pace"] = TokenPace(settings.embed_tpm)
+    if ctx["embedder"] is None:
+        logger.warning("no embedding key: documents are chunked, not embedded")
     ctx["extract"] = None
     if ctx["gateway"].providers:
         try:
@@ -57,6 +62,8 @@ async def startup(ctx: dict) -> None:
 
 async def shutdown(ctx: dict) -> None:
     await ctx["http"].aclose()
+    if hasattr(ctx.get("embedder"), "aclose"):
+        await ctx["embedder"].aclose()
     await ctx["engine"].dispose()
 
 
