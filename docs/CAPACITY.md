@@ -49,3 +49,20 @@ Assumptions: 4 characters per token, 400-token chunks, 768-dimension embeddings 
 
    The estimated token count increases to 24.6 million, with approximately 70,820 chunks.
    The one-time embedding cost increases to about $4.20 (₹400), and vector storage increases to approximately 220 MB. Text storage would be approximately 120 MB.
+
+## Vectors (Day 12)
+
+<!-- vectors:start -->
+Measured today: 4,687 chunks from 679 files = 6.9 chunks per file, 477,694 tokens.
+
+| | Today | Full target (3,000 files) |
+|---|---|---|
+| Chunks | 4,687 | 20,708 |
+| Vectors at 768 numbers | 14.4 MB | 63.6 MB |
+| The same at 3072 numbers | 57.6 MB | 254.5 MB |
+| The same at 256 numbers | 4.8 MB | 21.2 MB |
+| Embedding everything once, list price | Rs 6.81 | Rs 30.08 |
+
+Rule: memory = chunks x numbers per vector x 4 bytes. Allow the same again for the index.
+For 1,000,000 chunks at 768 numbers: 3.1 GB of vectors.
+<!-- vectors:end -->

@@ -1,0 +1,10 @@
+{"q":"What arguments does aws_s3_bucket_versioning need?","expect":[{"doc":"s3_bucket_versioning"}]}
+{"q":"How do I attach an IAM policy to a role in Terraform?","expect":[{"doc":"iam_role_policy_attachment"}]}
+{"q":"What changed for S3 bucket arguments in the AWS provider v4 upgrade guide?","expect":[{"doc":"version-4-upgrade"}]}
+{"q":"Write Terraform for a private S3 bucket with versioning, KMS encryption and a lifecycle rule that moves objects to Glacier after 90 days, for provider version 5.x.","expect":[{"doc":"s3_bucket"},{"doc":"s3_bucket_versioning"},{"doc":"s3_bucket_server_side_encryption_configuration"},{"doc":"s3_bucket_lifecycle_configuration"},{"doc":"kms_key"}]}
+{"q":"Compare aws_security_group inline rules and aws_vpc_security_group_ingress_rule resources.","expect":[{"doc":"security_group"},{"doc":"vpc_security_group_ingress_rule"}]}
+{"q":"How much is our AWS bill this month?","expect":[]}
+{"q":"What arguments are required to create an EC2 instance using aws_instance?","expect":[{"doc":"instance"}]}
+{"q":"How do I configure environment variables for an AWS Lambda function in Terraform?","expect":[{"doc":"lambda_function"}]}
+{"q":"How can I create an RDS database instance with storage encryption and automated backups?","expect":[{"doc":"db_instance"}]}
+{"q":"How do I create a subnet inside a VPC and configure its route table association?","expect":[{"doc":"subnet"},{"doc":"route_table"}]}
