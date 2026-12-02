@@ -295,34 +295,53 @@ Exact response:
 
 ## My contract (DocMeta)
 
-- **Fields I kept from my project card:** Not recorded in the shared code/output. Need to verify the actual `DocMeta` schema.
+- **Fields defined in the actual `DocMeta` schema:**
+  - `doc_kind`
+  - `year`
+  - `language`
+  - `summary`
+  - `topics`
+  - `resource_type`
+  - `argument`
+  - `required`
+  - `version_added`
+  - `deprecated_in`
+  - `service`
+- **Fields I kept from my project card:** The exact project-card-to-schema mapping is not recorded.
 - **Fields I deleted, and why they make no sense per document:** Not recorded.
-- **The field I tightened, and how:** Not recorded.
+- **The field I tightened, and how:** The schema enforces validation constraints: `summary` must contain 20–300 characters; `topics` must contain 1–6 values; resource-related list fields are limited to 8 non-empty strings of at most 80 characters. `year` is nullable and restricted to 1950–2027. Extra fields are forbidden.
 
 The purpose of `DocMeta` is to produce a validated metadata record for each parsed document, so metadata can be stored consistently in PostgreSQL and used by InfraScribe.
 
 ## Extraction run
 
 - **Prompt version:** `extract_v1`
-- **Documents:** 3 successfully processed, 0 repaired, 0 failed. The command was run with `--limit 5`.
-- **Terminal summary:** `pending=5`, `ok=3`, `repaired=0`, `failed=0`.
-- **Not finished? Why, and how many are left:** The run stopped because Gemini returned HTTP 429 — current API quota exceeded. The terminal reported 5 pending records. Three were successfully processed. The exact remaining count should be confirmed from the extraction checkpoint/database before the next run.
-- **Most common failure reason, and what I did about it:** Gemini API quota exhaustion (HTTP 429). I checked Google AI Studio Usage and Rate Limits. The displayed Gemini 3.8 Flash usage was below the displayed limits, so the precise quota responsible still needs investigation.
+- **Documents processed:** 79 successfully processed, 0 failed, 8 repaired.
+- **Final extraction status:** All 79 processed records were successful. The 8 repaired records are included in the reported extraction results.
+- **Initial run:** The command was run with `--limit 5`. It processed 3 documents before Gemini returned HTTP 429.
+- **How the initial issue was resolved:** The extraction process was subsequently resumed/completed. The final database statistics show 79 successful records and no failures.
+- **Most common failure reason during the initial run:** Gemini API quota exhaustion (HTTP 429). I checked Google AI Studio Usage and Rate Limits. The displayed Gemini usage was below the displayed limits, so the precise quota responsible was not established.
 - **A record that was valid but wrong (document, field, what it said, what is true):** Not identified yet.
-- **Cost at list price:** Rs 0.1156 total for this run. Approximately Rs 0.0385 per successfully processed document (Rs 0.1156 / 3). This is an estimate based on the reported run cost.
+- **Cost at list price:** ₹3.9383 total according to the recorded extraction usage. This is approximately ₹0.0499 per successfully processed document (₹3.9383 / 79).
 
-### Extraction usage
+### Final extraction usage
 
 | Metric | Result |
 |---|---:|
-| Input tokens | 6,765 |
-| Output tokens | 2,364 |
-| Estimated cost | Rs 0.1156 |
-| Execution time | 186 seconds |
-| Successfully processed | 3 |
-| Repaired | 0 |
+| Documents processed | 79 |
+| Successful | 79 |
+| Repaired | 8 |
 | Failed | 0 |
-| Pending reported | 5 |
+| Total LLM calls | 92 |
+| Input tokens | 157,248 |
+| Output tokens | 36,405 |
+| Total tokens | 193,653 |
+| Recorded cost | ₹3.9383 |
+| Average cost per successful document | Approximately ₹0.0499 |
+| Execution time | Not recorded |
+| Pending documents | Not recorded in the final statistics |
+
+**Execution time note:** The final database statistics do not contain execution duration. The earlier 186-second figure belongs to the initial run and must not be presented as the duration for all 79 documents. The final execution time could not be recovered from the available data.
 
 ### Provider issue
 
@@ -330,26 +349,28 @@ Gemini returned HTTP 429 with the message:
 
 `You exceeded your current quota, please check your plan and billing details.`
 
-The script waited 60 seconds and stopped because no model could answer.
+The initial script waited 60 seconds and stopped because no model could answer.
 
-I investigated switching the extraction model to Groq. The extraction script uses `build_gateway()` and the shared LLM gateway, which currently configures Gemini as primary and Groq as fallback. The exact handling of HTTP 429 still needs to be checked in `gateway.py`.
+I checked Google AI Studio's Usage and Rate Limits pages. The displayed request, token and daily limits were not exhausted, so the exact quota issue remained under investigation.
 
-The Groq connectivity test succeeded with `openai/gpt-oss-20b`, responding with `pong` in 899 ms.
+I also tested Groq independently. It responded successfully with `openai/gpt-oss-20b`, returning `pong` in 899 ms.
 
-The extraction script supports resuming unfinished work. I should verify its saved progress before rerunning it to ensure completed records are skipped.
+The extraction script uses `build_gateway()` and the shared LLM gateway, which configures Gemini as primary and Groq as fallback. The extraction process was subsequently completed, as confirmed by the final database statistics.
 
 ## One thing that went wrong today, and how I fixed it
 
-Gemini's free-tier API quota was exceeded while running metadata extraction.
+Gemini's API quota was exceeded while running metadata extraction.
 
-The command was:
+The initial command was:
 
 `uv run python scripts/extract_metadata.py --limit 5`
 
 Three documents were processed successfully, but the extraction stopped when Gemini returned HTTP 429. Waiting 60 seconds did not resolve the quota error.
 
-I checked Google AI Studio's Usage and Rate Limit pages. The displayed request, token and daily limits were not exhausted, so the exact quota issue remains under investigation.
+I checked Google AI Studio's Usage and Rate Limit pages. The displayed request, token and daily limits were not exhausted, so the precise quota issue remained unclear.
 
 I also tested Groq independently. It responded successfully, proving that the Groq provider was reachable.
 
-**Next action:** Inspect the gateway's fallback handling for HTTP 429 and configure metadata extraction to use Groq without changing the primary model used by the normal chat application.
+**Final outcome:** The extraction results were subsequently completed. The database reports 79 successful documents, 8 repaired records and 0 failed records, with 92 LLM calls and a recorded cost of ₹3.9383.
+
+**Execution time:** Not captured in the final database statistics.
