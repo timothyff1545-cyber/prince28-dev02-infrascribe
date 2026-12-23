@@ -133,7 +133,13 @@ async def test_token_pace_spreads_batches_over_the_minute():
 
 
 def test_without_a_key_there_is_no_embedder():
-    settings = Settings(app_env="ci", database_url="postgresql://x/y", _env_file=None)
+    settings = Settings(
+        app_env="ci",
+        database_url="postgresql://x/y",
+        gemini_api_key="",
+        embed_api_key="",
+        _env_file=None,
+    )
     assert build_embedder(settings) is None
     keyed = settings.model_copy(update={"gemini_api_key": "k"})
     made = build_embedder(keyed, "gemini-embedding-2", 256)

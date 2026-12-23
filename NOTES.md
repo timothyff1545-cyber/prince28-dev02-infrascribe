@@ -544,3 +544,39 @@ Rank of the first right chunk for every question (- = not in the top 20):
 | 8 | How can I create an RDS database instance with storage encryption and  | 1 | 1 |
 | 9 | How do I create a subnet inside a VPC and configure its route table as | 1 | 1 |
 <!-- embeddings:end -->
+
+day 13:
+
+Test	Question type	Top score
+Question 1	Relevant Terraform question	0.8063
+Question 3	Unanswerable billing question	0.5762
+Difference		0.2301
+
+## D13 · The index: recall against speed
+
+<!-- index:start -->
+4,739 vectors, 50 queries, k = 10.
+
+| Search | recall@10 | p95 ms | median ms |
+|---|---|---|---|
+| Exact (no index) | 100% | 214.2 | 102.6 |
+| HNSW, ef_search = 10 | 95% | 205.9 | 104.9 |
+| HNSW, ef_search = 40 | 96% | 221.5 | 105.0 |
+| HNSW, ef_search = 100 | 95% | 214.4 | 104.7 |
+
+EXPLAIN ANALYZE (ef_search = 10):
+
+```
+Limit  (cost=305.52..345.62 rows=10 width=12) (actual time=0.239..0.282 rows=10.00 loops=1)
+  Buffers: shared hit=290
+  ->  Index Scan using ix_chunks_embedding_hnsw on chunks  (cost=305.52..14595.33 rows=3563 width=12) (actual time=0.237..0.279 rows=10.00 loops=1)
+        Order By: (embedding <=> '[...]'::vector)
+        Filter: ((embedding IS NOT NULL) AND ((strategy)::text = 'structure'::text))
+        Index Searches: 1
+        Buffers: shared hit=290
+Planning:
+  Buffers: shared hit=1
+Planning Time: 0.112 ms
+Execution Time: 0.328 ms
+```
+<!-- index:end -->
