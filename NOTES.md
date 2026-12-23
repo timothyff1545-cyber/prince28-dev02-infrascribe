@@ -580,3 +580,15 @@ Planning Time: 0.112 ms
 Execution Time: 0.328 ms
 ```
 <!-- index:end -->
+
+### D13 · Search
+
+- Question 1: The relevant result appeared at rank 1 (score 0.8063, page 8).
+- Top score of question 6 (unanswerable): 0.4989.
+- A filter I tried: `?kind=resource` → 0 results.
+- ef_search I keep: 40, because it achieved the highest recall@10 (96%) with p95 latency of 221.5 ms, providing a good accuracy/speed balance.
+- Live: `/v1/search` on my live URL answered in 0.646 seconds (awake).
+
+### One thing that went wrong today, and how I fixed it
+
+Initially, I used the wrong Render URL and received a `404 Not Found` response. I identified the correct Render service URL and updated my PowerShell `curl.exe` command. The live search endpoint then worked successfully and returned three results. I also tested an unanswerable question, which returned a top similarity score of 0.4989, and tried the `kind=resource` filter, which returned zero results.
