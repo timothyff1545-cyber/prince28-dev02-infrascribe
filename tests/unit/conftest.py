@@ -8,11 +8,13 @@ from infrascribe.api.deps import (
     get_manifest,
     get_queue,
     get_repo,
+    get_retriever,
     get_usage_repo,
 )
 from infrascribe.api.main import create_app
 from infrascribe.config import Settings
 from infrascribe.llm.gateway import FakeLLM, LLMGateway
+from tests.unit.helpers import hit
 
 # Tiny fake records: unit tests never touch a real database or your data file.
 SAMPLE = [
@@ -43,11 +45,13 @@ class FakeRepo:
 
 @pytest.fixture
 def settings():
-    # _env_file=None: ignore your local .env so tests behave the same everywhere
+    # Unit tests must never use real local credentials.
     return Settings(
         app_env="ci",
         database_url="postgresql://localhost:5432/unused",
         admin_token="test-token",  # pragma: allowlist secret
+        gemini_api_key="",
+        embed_api_key="",
         _env_file=None,
     )
 
@@ -93,7 +97,7 @@ class FakeIngestRepo:
     """Behaves like IngestRepository, with Python lists instead of tables."""
 
     def __init__(self):
-        self.known = {"f-" + "a" * 20}  # one document is already in the database
+        self.known = {"f-" + "a" * 20}
         self.jobs: dict[str, list[dict]] = {}
         self.failed = [
             {
@@ -117,8 +121,17 @@ class FakeIngestRepo:
     async def progress(self, job_id):
         if job_id not in self.jobs:
             return None
-        counts = {"queued": len(self.jobs[job_id]), "running": 0, "done": 0, "skipped": 0}
-        return {"job_id": job_id, "status": "working", "counts": counts | {"failed": 0}}
+        counts = {
+            "queued": len(self.jobs[job_id]),
+            "running": 0,
+            "done": 0,
+            "skipped": 0,
+        }
+        return {
+            "job_id": job_id,
+            "status": "working",
+            "counts": counts | {"failed": 0},
+        }
 
     async def dead_letter(self, *, job_id=None, limit=50):
         return self.failed[:limit]
@@ -142,9 +155,37 @@ def manifest_line(n: int, **changes) -> dict:
 MANIFEST = [
     manifest_line(1),
     manifest_line(2),
-    manifest_line(3, sha256="a" * 64),  # already in the database
-    manifest_line(4, status="failed"),  # never downloaded
+    manifest_line(3, sha256="a" * 64),
+    manifest_line(4, status="failed"),
 ]
+
+
+class FakeRetriever:
+    """Returns the hits a test puts in `hits`, and remembers what it was asked."""
+
+    def __init__(self):
+        self.hits = [
+            hit(1, "Path parameters are declared with curly braces in the path."),
+            hit(2, "Query parameters are the function parameters that are not in the path."),
+        ]
+        self.seen: list[dict] = []
+        self.error: Exception | None = None
+        self.settings = Settings(
+            app_env="ci",
+            database_url="postgresql://x/y",
+            _env_file=None,
+        )
+
+    async def search(self, query, *, k=5, filters=None, **options):
+        self.seen.append({"query": query, "k": k, "filters": filters or {}, **options})
+        if self.error:
+            raise self.error
+        return self.hits[:k]
+
+
+@pytest.fixture
+def retriever():
+    return FakeRetriever()
 
 
 @pytest.fixture
@@ -158,8 +199,9 @@ def ingest_repo():
 
 
 @pytest.fixture
-def client(settings, db_state, llm, queue, ingest_repo):
+def client(settings, db_state, llm, queue, ingest_repo, retriever):
     app = create_app(settings)
+
     app.dependency_overrides[get_repo] = lambda: FakeRepo(SAMPLE)
     app.dependency_overrides[check_db] = lambda: db_state["up"]
     app.dependency_overrides[get_gateway] = lambda: LLMGateway([llm])
@@ -167,5 +209,7 @@ def client(settings, db_state, llm, queue, ingest_repo):
     app.dependency_overrides[get_queue] = lambda: queue
     app.dependency_overrides[get_ingest_repo] = lambda: ingest_repo
     app.dependency_overrides[get_manifest] = lambda: MANIFEST
+    app.dependency_overrides[get_retriever] = lambda: retriever
+
     with TestClient(app) as c:
         yield c
